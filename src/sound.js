@@ -17,6 +17,7 @@ export const CHANNELS = [
   { key: 'cannons', label: 'Shell bursts', hint: 'Airship shells bursting, and the fallback gun sound while the recording loads' },
   { key: 'hits', label: 'Hits', hint: 'Rounds striking your aircraft, and your rounds striking home' },
   { key: 'airboom', label: 'Airship explosion', hint: 'An airship hitting the ground and blowing up' },
+  { key: 'flak', label: 'Flak', hint: 'Anti-aircraft guns firing at the airfields and their shells bursting' },
   { key: 'dive', label: 'Falling aircraft', hint: 'The scream of an aircraft going down out of control' },
   { key: 'booms', label: 'Explosions', hint: 'Crashes and aircraft blowing up' },
 ];
@@ -285,6 +286,16 @@ export function diveSound(dist) {
   src.buffer = diveBuf; src.playbackRate.value = 0.96 + Math.random() * 0.08; lp.type = 'lowpass'; lp.frequency.value = Math.max(1500, 16000 - dist * 14); g.gain.value = 1.2 * v;
   src.connect(lp); lp.connect(g); g.connect(bus.dive); src.start();
 }
+// Anti-aircraft gun firing: a hard crack and a short thump. The shell bursting: a sharp bang with a dull crump and scattered shrapnel.
+export function flakFireSound(dist) {
+  if (!ctx) return; const v = Math.max(0.1, 1 / (1 + (dist / 220) * (dist / 220))); if (v < 0.05) return;
+  burst(bus.flak, 0.08, 'highpass', 3000, 1500, 0.8 * v); burst(bus.flak, 0.35, 'lowpass', 1600, 120, 0.9 * v); tone(bus.flak, 0.3, 'sine', 120, 35, 0.9 * v);
+}
+export function flakBurstSound(dist) {
+  if (!ctx) return; const v = Math.max(0.12, 1 / (1 + (dist / 300) * (dist / 300))), d = Math.min(1.2, dist / 900);
+  burst(bus.flak, 0.1, 'highpass', 2500, 1200, 0.9 * v, d); burst(bus.flak, 0.5, 'lowpass', 1100, 90, 1.0 * v, d); tone(bus.flak, 0.35, 'sine', 100, 30, 0.8 * v, d);
+  for (let i = 0; i < 4; i++) burst(bus.flak, 0.05, 'highpass', 4500, 2500, 0.18 * v, d + 0.05 + i * 0.07);
+}
 export function boomSound(dist) {
   if (!ctx) return; const v = Math.max(0.12, near(dist * 0.4));
   burst(bus.booms, 1.4, 'lowpass', 900, 50, 0.9 * v); tone(bus.booms, 0.5, 'sine', 90, 30, 0.5 * v);
@@ -319,6 +330,7 @@ export function previewSound(key) {
   else if (key === 'thunder') { thunderSound(150, 0); later(() => thunderSound(900, 0.3), 3800); }
   else if (key === 'rockets') { pickupSound(); later(() => rocketSound(0), 900); later(() => rocketSound(60), 1500); }
   else if (key === 'hits') { hitTakenSound(); later(hitScoredSound, 350); later(hitTakenSound, 700); }
+  else if (key === 'flak') { flakFireSound(40); later(() => flakBurstSound(60), 700); later(() => flakFireSound(40), 1800); later(() => flakBurstSound(120), 2500); }
   else if (key === 'dive') diveSound(30);
   else if (key === 'booms') boomSound(120);
   else if (key === 'airboom') airshipBoomSound(150);

@@ -320,7 +320,7 @@ export function buildObjects(scene) {
     for (let i = 0; i < 3; i++) ad(truck(key === 'it' ? '#6c7758' : '#5c6656'), 82 + i * 5, -30, 0.2);
     for (let i = 0; i < 10; i++) ad(mk(Cy(0.5, 0.5, 1.2, 7), i % 3 ? '#8c3b2e' : '#55606a'), 76 + (i % 5) * 1.3, -22 - Math.floor(i / 5) * 1.3, 0, 0.6);
     ad(house(7, 4, 12, key === 'it' ? '#efe3c6' : '#e3d8bf', key === 'it' ? '#b5532f' : '#7a4a36'), 104, -40, 1.57); // HQ / mess
-    for (const [x, z] of [[-118, -30], [118, -20], [0, 42], [-70, 44], [80, 44]]) ad(flak(key), x, z);
+    // (the airfield's anti-aircraft guns are live objects: see flak.js)
     // landing T
     ad(mk(B(8, 0.1, 1.4), '#f6f3e8'), 0, 32, 0, 0.2).castShadow = false; ad(mk(B(1.4, 0.1, 6), '#f6f3e8'), 0, 32, 0, 0.2).castShadow = false;
     { const r = at(ring(150, 46, TEAM[key], 0, 0.06), f.x, y, f.z); r.userData.id = key; rings.add(r); }
