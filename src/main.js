@@ -40,7 +40,7 @@ const pickup = createPickup(scene);          // the one rocket pickup, see picku
 buildObjects(scene).setMode({ map: false, rings: false, flights: [], lineup: false });
 const trails = createTrails(scene, camera);          // coloured vapour from the wingtips of aircraft in a fast dive
 const flak = createFlak(scene, { puff: (p, c, sz, life, rise, spread) => puff(p, c, sz, life, rise, spread), light: (p, peak, life, range, prio, col) => flashLight(p, peak, life, range, prio, col), camera, get planes() { return planes; }, send: m => net?.send(m),
-  hurt: (p, amt) => { const a = Math.min(amt, p.hp - 1); if (a > 0.5) { damage(p, a, null); if (p === me) say('Flak!'); } } });          // the airfields' anti-aircraft guns; no burst can destroy an aircraft by itself
+  explode: p => explode(p), say: t => say(t), myTeam: () => me?.team, hurt: (p, amt) => { const a = Math.min(amt, p.hp - 1); if (a > 0.5) { damage(p, a, null); if (p === me) say('Flak!'); } } });          // the airfields' anti-aircraft guns; no burst can destroy an aircraft by itself
 const railway = createRailway(scene, { puff: (p, c, sz, life, rise, spread) => puff(p, c, sz, life, rise, spread), explode: (p, quiet) => explode(p, quiet), send: m => net?.send(m) });          // the line, its viaducts and the trains
 { const s = sun.shadow.camera; s.near = 100; s.far = 4500; }   // its width is set every frame by sky.update
 const hud = $('hud'), ctx = hud.getContext('2d');
@@ -231,7 +231,7 @@ function packState() {
   const e = [];
   for (const p of planes.values()) if (p.local) e.push([p.id, p.name, p.team, p.type, +p.pos.x.toFixed(1), +p.pos.y.toFixed(1), +p.pos.z.toFixed(1), +p.quat.x.toFixed(3), +p.quat.y.toFixed(3), +p.quat.z.toFixed(3), +p.quat.w.toFixed(3), +p.speed.toFixed(1), Math.round(p.hp), (p.alive ? 1 : 0) | (p.firing ? 2 : 0) | (p.isBot ? 4 : 0) | (p.dying ? 8 : 0) | (p.fire ? 16 : 0) | (p.dmg.eng > 0.3 ? 32 : 0), p.rockets | 0]);
   const m = { t: 's', e };
-  if (isHost()) { m.sc = [score.it, score.ah]; m.ro = encRoster(roster); m.d = [+sky.tod.toFixed(3), sky.rate]; m.md = mode; m.fa = flak.aims(); m.kl = scoreLimit; m.st = front.startTickets; m.wx = [weather.index, weather.auto ? 1 : 0]; m.pk = pickup.pack(); if (mode === 'front') m.f = front.pack(); }
+  if (isHost()) { m.sc = [score.it, score.ah]; m.ro = encRoster(roster); m.d = [+sky.tod.toFixed(3), sky.rate]; m.md = mode; m.fa = flak.aims(); m.fk = flak.deadMask(); m.kl = scoreLimit; m.st = front.startTickets; m.wx = [weather.index, weather.auto ? 1 : 0]; m.pk = pickup.pack(); if (mode === 'front') m.f = front.pack(); }
   return m;
 }
 const rx = {};                                                             // messages received, by type (for testing)
@@ -265,7 +265,7 @@ function onMessage(m, from) {
       if ((m.md === 'front' || m.md === 'dogfight') && m.md !== mode) setMode(m.md);    // the host's mode is everyone's mode
       if (m.f && mode === 'front') front.unpack(m.f, t);
       if (m.pk !== undefined) pickup.unpack(m.pk);                                // the one pickup is the host's
-      flak.setAims(m.fa);
+      flak.setAims(m.fa); if (m.fk != null) flak.setDead(m.fk | 0);
       if (m.kl) scoreLimit = m.kl | 0; if (m.st) front.setStartTickets(m.st);         // the host's win conditions are everyone's
       if (m.wx) weather.follow(m.wx[0]);                                         // the host's weather is everyone's weather
       if (m.d) { sky.rate = +m.d[1] || 0; const off = Math.abs(sky.tod - m.d[0]); if (Math.min(off, 24 - off) > 0.03) sky.tod = +m.d[0] || 0; }   // the host's clock is everyone's clock
@@ -275,6 +275,7 @@ function onMessage(m, from) {
   } else if (m.t === 'k') onKill(m.v, m.by, m.c);
   else if (m.t === 'rk') { bullets.push({ p: new THREE.Vector3(...m.o), v: new THREE.Vector3(...m.v), life: ROCKET.life, by: m.by, team: m.team, real: false, rocket: true }); rocketSound(new THREE.Vector3(...m.o).distanceTo(camera.position)); }   // somebody else's rocket, shown here
   else if (m.t === 'pc' && isHost()) pickup.clear(now());                       // somebody took the pickup
+  else if (m.t === 'fd' && isHost()) flak.damage(m.g | 0, Math.min(+m.d || 0, 120));        // somebody's rounds struck a flak gun
   else if (m.t === 'fl') flak.launch(m);                                         // an anti-aircraft gun fired
   else if (m.t === 'tr') railway.damage(+m.d || 0, m.idx);                      // somebody shot the train
   else if (m.t === 'tk') railway.kill(m.idx);                                      // and it blew up
@@ -602,6 +603,12 @@ function step(t, dt) {
       BE.copy(b.p).add(V);
       if (railway.strike(b.p, BE)) {
         if (b.real) { const d = b.rocket ? 120 : (b.dmg ?? GUN.damage); railway.damage(d); net?.send({ t: 'tr', idx: railway.idx, d }); }
+        if (b.rocket) rocketBurst(BE, true); else hitBurst(BE, b.by === me?.id, t);
+        bullets.splice(i, 1); continue;
+      }
+      const fg = flak.strike(b.p, BE);                                       // the airfield flak guns can be shot to pieces
+      if (fg >= 0) {
+        if (b.real) { const d = b.airDmg ?? b.dmg ?? GUN.damage; if (isHost()) flak.damage(fg, d); else net?.send({ t: 'fd', g: fg, d }, hostId()); }
         if (b.rocket) rocketBurst(BE, true); else hitBurst(BE, b.by === me?.id, t);
         bullets.splice(i, 1); continue;
       }

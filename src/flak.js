@@ -8,7 +8,7 @@ import { Parts, gunMaterial, makeFlash } from './guns.js';
 import { flakFireSound, flakBurstSound } from './sound.js';
 
 const HALF = Math.PI / 2, SPOTS = [[-118, -30], [118, -20], [0, 42]];            // where the guns stand, in each airfield's own frame
-const RANGE = 200, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 27, EVERY = [2.6, 3.9];
+const RANGE = 200, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 27, EVERY = [2.6, 3.9], GUN_HP = 20, GUN_R = 3, REBUILD = 150;              // a few machine-gun hits (5 each) destroy a gun; it is rebuilt 150 s later
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -32,7 +32,7 @@ export function createFlak(scene, fx) {
     for (const [x, z] of SPOTS) {
       const wx = f.x + x * c - z * s, wz = f.z + x * s + z * c, m = buildGun(side), base = H(wx, wz);
       m.root.position.set(wx, base, wz); m.root.rotation.y = 0; scene.add(m.root);
-      guns.push({ side, m, pos: new THREE.Vector3(wx, base + 2.4, wz), yaw: 0, pitch: 0.4, wantYaw: 0, wantPitch: 0.4, next: rand(1, 3), recoil: 0, flashUntil: 0, id: guns.length });
+      guns.push({ side, m, pos: new THREE.Vector3(wx, base + 2.4, wz), yaw: 0, pitch: 0.4, wantYaw: 0, wantPitch: 0.4, next: rand(1, 3), hp: GUN_HP, dead: false, deadAt: 0, cook: 0, nextPop: 0, recoil: 0, flashUntil: 0, id: guns.length });
     }
   }
   const aimAt = (g, p) => { v1.copy(p).sub(g.pos); g.wantYaw = Math.atan2(v1.x, v1.z); g.wantPitch = THREE.MathUtils.clamp(Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), 0.05, 1.45); };
@@ -67,13 +67,44 @@ export function createFlak(scene, fx) {
     for (let i = 0; i < 4; i++) fx.puff(mz, i < 2 ? '#d8d4cc' : '#4a4743', 1.4 + Math.random() * 1.4, 0.8 + Math.random() * 0.8, 0.8, 1.5);
     shells.push({ a: mz, b, t0: clock, dur: Math.max(0.3, e.tt), side: g.side, last: 0 });
   }
+  // a gun destroyed: a huge blast, then the ammunition cooks off, popping and spitting sparks, and the wreck burns for a while
+  function kill(g) {
+    if (g.dead) return; g.dead = true; g.deadAt = clock; g.cook = clock + 7; g.nextPop = clock + 0.35; g.m.yawG.visible = false;
+    const p = g.pos.clone(); fx.explode(p); fx.light(p, 14000, 0.6, 520, 3, '#ffd9a0');
+    for (let i = 0; i < 16; i++) { const f = fx.puff(p, ['#fff2b0', '#ffc24a', '#ff8a2a'][i % 3], 4 + Math.random() * 6, 0.5 + Math.random() * 0.8, 3 + Math.random() * 6, 9); f.glow = true; }
+    for (let i = 0; i < 14; i++) fx.puff(p, i % 3 ? '#262422' : '#4a4743', 4 + Math.random() * 6, 3 + Math.random() * 4, 4 + Math.random() * 5, 8);
+    for (let i = 0; i < 30; i++) { const f = fx.puff(p, '#ffe49a', 0.3 + Math.random() * 0.4, 0.8 + Math.random() * 1.6, 12 + Math.random() * 28, 14); f.glow = true; }
+    for (let i = 0; i < 8; i++) fx.puff(p, '#3a2a1c', 0.8 + Math.random(), 1.2 + Math.random(), -14 - Math.random() * 10, 16);
+    fx.say?.(g.side === fx.myTeam?.() ? 'One of our flak guns has been destroyed' : 'Enemy flak gun destroyed');
+  }
+  function revive(g) { g.dead = false; g.hp = GUN_HP; g.cook = 0; g.m.yawG.visible = true; g.next = clock + rand(1, 3); }
   const api = {
-    guns, launch, stats,
+    guns, launch, stats, kill,
+    // a round passing through a living gun: the index of the gun, or -1
+    strike(a, b) {
+      for (const g of guns) { if (g.dead) continue; v1.copy(b).sub(a); const l2 = v1.lengthSq() || 1e-6; v2.copy(g.pos).sub(a); const u = THREE.MathUtils.clamp(v2.dot(v1) / l2, 0, 1); v2.addScaledVector(v1, -u); if (v2.lengthSq() < GUN_R * GUN_R) return g.id; }
+      return -1;
+    },
+    damage(i, amount) { const g = guns[i]; if (!g || g.dead) return; g.hp -= amount; if (g.hp <= 0) kill(g); },
+    deadMask: () => guns.reduce((m, g, i) => m | (g.dead ? 1 << i : 0), 0),
+    setDead(mask) { guns.forEach((g, i) => { const d = !!(mask & (1 << i)); if (d && !g.dead) kill(g); else if (!d && g.dead) revive(g); }); },
     aims: () => guns.map(g => [Math.round(g.yaw * 100) / 100, Math.round(g.pitch * 100) / 100]),
     setAims(a) { if (!Array.isArray(a)) return; a.forEach((v, i) => { const g = guns[i]; if (g && Array.isArray(v)) { g.wantYaw = +v[0] || 0; g.wantPitch = +v[1] || 0; } }); },
     update(now, dt, planes, host) {
       const wall = clock = now;
       for (const g of guns) {
+        if (g.dead) {                                                     // the wreck: cooking-off ammunition, then a smouldering fire, and eventually a new gun
+          if (clock < g.cook && clock >= g.nextPop) {
+            g.nextPop = clock + rand(0.15, 0.55); const p = v1.copy(g.pos).add(v2.set((Math.random() - 0.5) * 4, Math.random() * 2, (Math.random() - 0.5) * 4)).clone();
+            for (let i = 0; i < 4; i++) { const f = fx.puff(p, i % 2 ? '#fff2b0' : '#ff9a30', 1.6 + Math.random() * 2.4, 0.2 + Math.random() * 0.3, 2, 2.5); f.glow = true; }
+            for (let i = 0; i < 6; i++) { const f = fx.puff(p, '#ffe49a', 0.2 + Math.random() * 0.2, 0.7 + Math.random() * 1.1, 10 + Math.random() * 26, 6); f.glow = true; }          // rounds going off, spitting sparks into the air
+            fx.light(p, 2600, 0.14, 150, 1, '#ffc27a'); flakBurstSound(p.distanceTo(fx.camera.position) * 1.6);
+            if (Math.random() < 0.4) { const hi = p.clone(); hi.y += 18 + Math.random() * 22; hi.x += (Math.random() - 0.5) * 30; hi.z += (Math.random() - 0.5) * 30; for (let i = 0; i < 5; i++) fx.puff(hi, i < 2 ? '#ffc060' : '#2a2826', 2.5 + Math.random() * 2.5, 1 + Math.random() * 2, 0.5, 3); }   // a shell flies off and bursts overhead
+          }
+          if (Math.random() < dt * 9) { const q = v1.copy(g.pos).add(v2.set((Math.random() - 0.5) * 3, 0.5, (Math.random() - 0.5) * 3)).clone(); const f = fx.puff(q, Math.random() < 0.6 ? '#ff8a2a' : '#ffc24a', 1.4 + Math.random() * 1.6, 0.6, 3.5, 1.2); f.glow = true; if (Math.random() < 0.7) fx.puff(q, '#2b2927', 3 + Math.random() * 3, 3, 5, 2); }
+          if (host && clock - g.deadAt > REBUILD) revive(g);
+          continue;
+        }
         if (host) {                                                       // the host picks a target for each gun that is ready
           let tgt = null, bd = RANGE;
           for (const p of planes.values()) {
