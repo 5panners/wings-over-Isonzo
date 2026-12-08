@@ -8,7 +8,7 @@ import { Parts, gunMaterial, makeFlash } from './guns.js';
 import { flakFireSound, flakBurstSound } from './sound.js';
 
 const HALF = Math.PI / 2, SPOTS = [[-118, -30], [118, -20], [0, 42]];            // where the guns stand, in each airfield's own frame
-const RANGE = 560, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 45, EVERY = [2.6, 3.9];
+const RANGE = 200, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 27, EVERY = [2.6, 3.9];
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -36,6 +36,12 @@ export function createFlak(scene, fx) {
     }
   }
   const aimAt = (g, p) => { v1.copy(p).sub(g.pos); g.wantYaw = Math.atan2(v1.x, v1.z); g.wantPitch = THREE.MathUtils.clamp(Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), 0.05, 1.45); };
+  // can the gun see the aircraft? The line between them must clear the ground all the way (hills and ridges block it)
+  const clearShot = (from, to) => {
+    const n = Math.max(2, Math.ceil(from.distanceTo(to) / 6));
+    for (let i = 1; i < n; i++) { const u = i / n, x = from.x + (to.x - from.x) * u, z = from.z + (to.z - from.z) * u; if (from.y + (to.y - from.y) * u < H(x, z) + 1) return false; }
+    return true;
+  };
   const velOf = (p, out) => out.copy(p.local ? p.vdir : p.fwd).multiplyScalar(p.speed);
 
   // the burst: a bright flash, a sharp bang and a puff of black smoke that hangs in the sky for a few seconds
@@ -72,7 +78,7 @@ export function createFlak(scene, fx) {
           let tgt = null, bd = RANGE;
           for (const p of planes.values()) {
             if (!p.alive || p.dying || p.onGround || p.team === g.side) continue;
-            const d = p.pos.distanceTo(g.pos); if (d < bd && p.pos.y - H(p.pos.x, p.pos.z) > MIN_ALT) { bd = d; tgt = p; }
+            const d = p.pos.distanceTo(g.pos); if (d < bd && p.pos.y - H(p.pos.x, p.pos.z) > MIN_ALT && clearShot(g.pos, p.pos)) { bd = d; tgt = p; }
           }
           if (tgt) {
             const t = bd / SHELL_SPEED, vel = velOf(tgt, v2); lead.copy(tgt.pos).addScaledVector(vel, t);            // roughly where it will be when the shell arrives
