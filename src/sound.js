@@ -1,5 +1,5 @@
 // Sound with Web Audio: a recorded engine loop, plus synthesised wind, guns, hits and explosions.
-let probe = null, ctx = null, master, eng, wind, noise, muted = false, loopBuf = null, rainNodes = null, gustNode = null;
+let scr = null, probe = null, ctx = null, master, eng, wind, noise, muted = false, loopBuf = null, rainNodes = null, gustNode = null;
 
 // One volume per kind of sound. 100% is the designed level; each can go from silent to double.
 export const CHANNELS = [
@@ -73,6 +73,10 @@ export function startSound() {
   for (const f of ['hit.mp3', 'hit2.mp3']) fetch(new URL('../assets/' + f, import.meta.url)).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(buf => hitBufs.push(buf)).catch(() => {});
   // an aircraft going down (assets/plane-dive.mp3)
   fetch(new URL('../assets/plane-dive.mp3', import.meta.url)).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(buf => { diveBuf = buf; }).catch(() => {});
+  // the dive scream: two detuned sawtooth tones through a band-pass, silent until the engine winds up in a fast dive (see updateSound)
+  { const g = ctx.createGain(), bp = ctx.createBiquadFilter(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator(); g.gain.value = 0;
+    bp.type = 'bandpass'; bp.Q.value = 1.4; bp.frequency.value = 1200; o1.type = 'sawtooth'; o2.type = 'sawtooth'; o3.type = 'square';
+    for (const o of [o1, o2, o3]) { o.frequency.value = 600; o.connect(bp); o.start(); } bp.connect(g); g.connect(bus.engine); scr = { g, bp, o: [o1, o2, o3] }; }
   // the aircraft machine guns: one recorded round (assets/gun.mp3), played for every shot
   fetch(new URL('../assets/gun.mp3', import.meta.url)).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(buf => { gunBuf = buf; }).catch(() => {});
   // the airship cannons: a recorded heavy machine gun (assets/airship-gun.mp3)
@@ -125,11 +129,16 @@ export function updateSound(alive, throttle, speed, topSpeed, dive = 0) {       
   // revs follow the engine power and, a little, the airspeed (a dive winds the propeller up)
   // set directly each frame with our own smoothing: scheduled changes to a looping sample's speed are ignored by some browsers
   // in a fast dive the propeller winds up and the engine screams: the pitch climbs well beyond the throttle's range and it gets louder
-  const scream = Math.min(1, Math.max(0, dive * 1.6)) * Math.min(1, Math.max(0, (k - 0.75) / 0.5));
+  const scream = Math.min(1, Math.max(0, dive * 2.2)) * Math.min(1, Math.max(0, (k - 0.6) / 0.4));
   eng.rate += (0.7 + throttle * 0.65 + k * 0.2 + scream * 1.25 - eng.rate) * (scream > 0 ? 0.08 : 0.12);          // idling is a low note, not an inaudible one
   if (eng.src) eng.src.playbackRate.value = eng.rate;
   // our own engine ducks while another aircraft is close, so its pass is heard over ours
   eng.g.gain.setTargetAtTime(alive ? (0.95 + throttle * 1.1 + scream * 0.9) * (1 - 0.5 * duck) : 0, t, 0.08);
+  if (scr) {                                                             // the scream: rises in pitch and level with the dive
+    const f = 520 + scream * 1500 + Math.max(0, k - 0.8) * 700;
+    scr.o[0].frequency.setTargetAtTime(f, t, 0.12); scr.o[1].frequency.setTargetAtTime(f * 1.012, t, 0.12); scr.o[2].frequency.setTargetAtTime(f * 0.5, t, 0.12); scr.bp.frequency.setTargetAtTime(f * 1.6, t, 0.12);
+    scr.g.gain.setTargetAtTime(alive ? Math.pow(scream, 1.3) * 0.6 : 0, t, 0.15);
+  }
   wind.bp.frequency.setTargetAtTime(300 + k * 900, t, 0.2);
   wind.g.gain.setTargetAtTime(alive ? Math.min(0.22, 0.03 + k * k * 0.1) : 0.02, t, 0.2);
 }

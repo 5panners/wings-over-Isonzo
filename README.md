@@ -264,4 +264,4 @@ Flak guns can be destroyed: each has 20 points, so four machine-gun hits (5 each
 
 The flak guns' firing sound is the airships' recorded heavy gun, with the same treatment (a little pitch variation, duller with distance), only on the Flak slider. Your own engine is now much louder in the mix (about twice its old level): it used to sit far below the guns and everything else.
 
-The engine is louder again (about one and a half times the last level), and in a fast steep dive the propeller winds up: the pitch climbs well past anything the throttle alone gives and the engine gets louder, a scream that builds with speed and steepness and settles back when you pull out.
+The engine is louder again (about one and a half times the last level), and in a fast steep dive the propeller winds up: the pitch climbs well past anything the throttle alone gives and the engine gets louder, a scream that builds with speed and steepness and settles back when you pull out. Besides the propeller note rising in pitch, a separate screaming whine (a few detuned tones) climbs from about 500 Hz to over 2 kHz and swells in level; both belong to the Your engine slider.
