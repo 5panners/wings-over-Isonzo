@@ -1,5 +1,5 @@
 // Sound with Web Audio: a recorded engine loop, plus synthesised wind, guns, hits and explosions.
-let ctx = null, master, eng, wind, noise, muted = false, loopBuf = null, rainNodes = null, gustNode = null;
+let probe = null, ctx = null, master, eng, wind, noise, muted = false, loopBuf = null, rainNodes = null, gustNode = null;
 
 // One volume per kind of sound. 100% is the designed level; each can go from silent to double.
 export const CHANNELS = [
@@ -47,6 +47,7 @@ export function startSound() {
   // a limiter after the mix, so loud passes and explosions do not distort
   const limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -10; limiter.knee.value = 8; limiter.ratio.value = 8; limiter.attack.value = 0.004; limiter.release.value = 0.2;
   master.connect(limiter); limiter.connect(ctx.destination);
+  probe = ctx.createAnalyser(); probe.fftSize = 2048; limiter.connect(probe);                        // only for measuring the mix in tests
   // two seconds of white noise, reused by wind, guns and explosions
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -126,7 +127,7 @@ export function updateSound(alive, throttle, speed, topSpeed) {
   eng.rate += (0.7 + throttle * 0.65 + k * 0.2 - eng.rate) * 0.12;          // idling is a low note, not an inaudible one
   if (eng.src) eng.src.playbackRate.value = eng.rate;
   // our own engine ducks while another aircraft is close, so its pass is heard over ours
-  eng.g.gain.setTargetAtTime(alive ? (0.24 + throttle * 0.24) * (1 - 0.5 * duck) : 0, t, 0.08);
+  eng.g.gain.setTargetAtTime(alive ? (0.65 + throttle * 0.8) * (1 - 0.5 * duck) : 0, t, 0.08);
   wind.bp.frequency.setTargetAtTime(300 + k * 900, t, 0.2);
   wind.g.gain.setTargetAtTime(alive ? Math.min(0.22, 0.03 + k * k * 0.1) : 0.02, t, 0.2);
 }
@@ -290,6 +291,11 @@ export function diveSound(dist) {
 // Anti-aircraft gun firing: a hard crack and a short thump. The shell bursting: a sharp bang with a dull crump and scattered shrapnel.
 export function flakFireSound(dist) {
   if (!ctx) return; const v = Math.max(0.1, 1 / (1 + (dist / 220) * (dist / 220))); if (v < 0.05) return;
+  if (cannonBuf) {                                                       // the same recorded heavy gun as the airships, a little higher and sharper
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = cannonBuf; src.playbackRate.value = 1.08 + Math.random() * 0.14; lp.type = 'lowpass'; lp.frequency.value = Math.max(1400, 16000 - dist * 20); g.gain.value = 1.3 * v;
+    src.connect(lp); lp.connect(g); g.connect(bus.flak); src.start(); return;
+  }
   burst(bus.flak, 0.08, 'highpass', 3000, 1500, 0.8 * v); burst(bus.flak, 0.35, 'lowpass', 1600, 120, 0.9 * v); tone(bus.flak, 0.3, 'sine', 120, 35, 0.9 * v);
 }
 export function flakBurstSound(dist) {
@@ -358,3 +364,4 @@ export function previewSound(key) {
 }
 export const thunderLoaded = () => thunderBufs.length;
 export const soundState = () => ({ state: ctx?.state, gain: eng?.g.gain.value, src: !!eng?.src, rate: eng?.rate, vol: { ...vol }, muted });
+export const mixLevel = () => { if (!probe) return -1; const d = new Float32Array(probe.fftSize); probe.getFloatTimeDomainData(d); let t = 0; for (const v of d) t += v * v; return Math.sqrt(t / d.length); };

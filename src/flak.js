@@ -8,7 +8,7 @@ import { Parts, gunMaterial, makeFlash } from './guns.js';
 import { flakFireSound, flakBurstSound } from './sound.js';
 
 const HALF = Math.PI / 2, SPOTS = [[-118, -30], [118, -20], [0, 42]];            // where the guns stand, in each airfield's own frame
-const RANGE = 200, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 27, EVERY = [2.6, 3.9], GUN_HP = 20, GUN_R = 3, REBUILD = 150;              // a few machine-gun hits (5 each) destroy a gun; it is rebuilt 150 s later
+const RANGE = 150, MIN_ALT = 10, SHELL_SPEED = 300, BURST_R = 34, MAX_DMG = 27, EVERY = [2.6, 3.9], GUN_HP = 20, GUN_R = 3, REBUILD = 150;              // a few machine-gun hits (5 each) destroy a gun; it is rebuilt 150 s later
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const rand = (a, b) => a + Math.random() * (b - a);
 
