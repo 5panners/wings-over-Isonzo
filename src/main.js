@@ -477,7 +477,7 @@ function frame() {
   else if (!running && mode === 'front') front.update(dt, t, { host: true, planes, level: botSettings.level, frozen: true });   // airships drift past behind the start screen
   updateControls();
   if (me) {
-    updateSound(running && me.alive, me.power, me.speed, TYPES[me.type].top);
+    updateSound(running && me.alive, me.power, me.speed, TYPES[me.type].top, Math.max(0, -me.vdir.y));
     // other aircraft's engines: volume by distance, left/right by where they are, pitch by Doppler shift.
     // SOUND_SPEED is lower than real (340) so the pitch drop of a pass is easy to hear.
     const SOUND_SPEED = 200, list = [], live = running && me.alive;
