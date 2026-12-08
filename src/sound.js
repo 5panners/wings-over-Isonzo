@@ -119,13 +119,14 @@ export const engineRate = () => (eng && eng.src ? eng.src.playbackRate.value : n
 // Called every frame with the player's aircraft state.
 export function updateSound(alive, throttle, speed, topSpeed) {
   if (!ctx) return;
+  if (ctx.state !== 'running' && !muted) ctx.resume().catch(() => {});                  // some browsers suspend the audio after a pause or a mouse capture; wake it again
   const t = ctx.currentTime, k = speed / topSpeed;
   // revs follow the engine power and, a little, the airspeed (a dive winds the propeller up)
   // set directly each frame with our own smoothing: scheduled changes to a looping sample's speed are ignored by some browsers
-  eng.rate += (0.55 + throttle * 0.75 + k * 0.2 - eng.rate) * 0.12;
+  eng.rate += (0.7 + throttle * 0.65 + k * 0.2 - eng.rate) * 0.12;          // idling is a low note, not an inaudible one
   if (eng.src) eng.src.playbackRate.value = eng.rate;
   // our own engine ducks while another aircraft is close, so its pass is heard over ours
-  eng.g.gain.setTargetAtTime(alive ? (0.13 + throttle * 0.22) * (1 - 0.6 * duck) : 0, t, 0.08);
+  eng.g.gain.setTargetAtTime(alive ? (0.24 + throttle * 0.24) * (1 - 0.5 * duck) : 0, t, 0.08);
   wind.bp.frequency.setTargetAtTime(300 + k * 900, t, 0.2);
   wind.g.gain.setTargetAtTime(alive ? Math.min(0.22, 0.03 + k * k * 0.1) : 0.02, t, 0.2);
 }
@@ -356,3 +357,4 @@ export function previewSound(key) {
   }
 }
 export const thunderLoaded = () => thunderBufs.length;
+export const soundState = () => ({ state: ctx?.state, gain: eng?.g.gain.value, src: !!eng?.src, rate: eng?.rate, vol: { ...vol }, muted });
