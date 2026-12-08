@@ -262,6 +262,6 @@ Each airfield has three live anti-aircraft guns (`src/flak.js`; the old static o
 
 Flak guns can be destroyed: each has 20 points, so four machine-gun hits (5 each) or one rocket will do it. A destroyed gun goes up in a large explosion and flash, and its ammunition then cooks off for several seconds, popping, spitting sparks into the air and sometimes sending a shell bursting overhead, before the wreck smoulders. The airfield rebuilds it 150 seconds later. Hits by other players count (they tell the host) and the destruction is shared with everyone.
 
-The flak guns' firing sound is the airships' recorded heavy gun, pitched a little higher. Your own engine is now much louder in the mix (about twice its old level): it used to sit far below the guns and everything else.
+The flak guns' firing sound is the airships' recorded heavy gun, with the same treatment (a little pitch variation, duller with distance), only on the Flak slider. Your own engine is now much louder in the mix (about twice its old level): it used to sit far below the guns and everything else.
 
 The engine is louder again (about one and a half times the last level), and in a fast steep dive the propeller winds up: the pitch climbs well past anything the throttle alone gives and the engine gets louder, a scream that builds with speed and steepness and settles back when you pull out.

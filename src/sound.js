@@ -293,9 +293,9 @@ export function diveSound(dist) {
 // Anti-aircraft gun firing: a hard crack and a short thump. The shell bursting: a sharp bang with a dull crump and scattered shrapnel.
 export function flakFireSound(dist) {
   if (!ctx) return; const v = Math.max(0.1, 1 / (1 + (dist / 220) * (dist / 220))); if (v < 0.05) return;
-  if (cannonBuf) {                                                       // the same recorded heavy gun as the airships, a little higher and sharper
+  if (cannonBuf) {                                                       // the same recorded heavy gun as the airships, treated in the same way (a little pitch variation, duller with distance)
     const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = cannonBuf; src.playbackRate.value = 1.08 + Math.random() * 0.14; lp.type = 'lowpass'; lp.frequency.value = Math.max(1400, 16000 - dist * 20); g.gain.value = 1.3 * v;
+    src.buffer = cannonBuf; src.playbackRate.value = 0.94 + Math.random() * 0.12; lp.type = 'lowpass'; lp.frequency.value = Math.max(1200, 16000 - dist * 22); g.gain.value = 1.3 * v;          // exactly as the airship guns
     src.connect(lp); lp.connect(g); g.connect(bus.flak); src.start(); return;
   }
   burst(bus.flak, 0.08, 'highpass', 3000, 1500, 0.8 * v); burst(bus.flak, 0.35, 'lowpass', 1600, 120, 0.9 * v); tone(bus.flak, 0.3, 'sine', 120, 35, 0.9 * v);
